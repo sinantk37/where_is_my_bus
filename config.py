@@ -13,5 +13,4 @@ def get_db():
         password=os.getenv("DB_PASSWORD", ""),
         sslmode=os.getenv("DB_SSLMODE", "require"),
         connect_timeout=10,
-        options="-c AddressFamily=inet",  # force IPv4
     )
