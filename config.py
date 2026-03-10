@@ -11,5 +11,6 @@ def get_db():
         database=os.getenv("DB_NAME", "where_is_my_bus"),
         user=os.getenv("DB_USER", "postgres"),
         password=os.getenv("DB_PASSWORD", ""),
-        sslmode=os.getenv("DB_SSLMODE", "require"),  # Supabase requires SSL
+        sslmode=os.getenv("DB_SSLMODE", "require"),
+        connect_timeout=10,
     )
