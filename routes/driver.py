@@ -1,5 +1,5 @@
 from flask import Blueprint, request
-from config import get_db
+from config import get_db, release_db
 
 driver_bp = Blueprint('driver', __name__)
 
@@ -11,7 +11,7 @@ def get_routes():
     cur.execute("SELECT id, source, destination FROM routes ORDER BY id")
     rows = cur.fetchall()
     cur.close()
-    conn.close()
+    release_db(conn)
     return {"routes": [
         {"id": r[0], "source": r[1], "destination": r[2]} for r in rows
     ]}
@@ -29,7 +29,7 @@ def my_bus(driver_id):
     """, (driver_id,))
     bus = cur.fetchone()
     cur.close()
-    conn.close()
+    release_db(conn)
 
     if bus:
         return {
@@ -58,21 +58,9 @@ def start_trip():
 
     cur.execute("UPDATE bus SET status='active' WHERE id=%s", (bus_id,))
 
-    # Keep only the last 500 location records per bus to prevent table bloat
-    cur.execute("""
-        DELETE FROM location
-        WHERE bus_id = %s
-        AND id NOT IN (
-            SELECT id FROM location
-            WHERE bus_id = %s
-            ORDER BY timestamp DESC
-            LIMIT 500
-        )
-    """, (bus_id, bus_id))
-
     conn.commit()
     cur.close()
-    conn.close()
+    release_db(conn)
     return {"message": "Trip started"}
 
 
@@ -93,9 +81,21 @@ def stop_trip():
 
     cur.execute("UPDATE bus SET status='inactive' WHERE id=%s", (bus_id,))
 
+    # Clean up — keep only last 500 location records for this bus
+    cur.execute("""
+        DELETE FROM location
+        WHERE bus_id = %s
+        AND id NOT IN (
+            SELECT id FROM location
+            WHERE bus_id = %s
+            ORDER BY timestamp DESC
+            LIMIT 500
+        )
+    """, (bus_id, bus_id))
+
     conn.commit()
     cur.close()
-    conn.close()
+    release_db(conn)
     return {"message": "Trip stopped"}
 
 
@@ -121,7 +121,7 @@ def trip_history(driver_id):
     """, (driver_id,))
     rows = cur.fetchall()
     cur.close()
-    conn.close()
+    release_db(conn)
 
     return {"trips": [
         {
@@ -153,7 +153,7 @@ def add_bus():
     """, (bus_number, route_id, driver_id))
     conn.commit()
     cur.close()
-    conn.close()
+    release_db(conn)
     return {"message": "Bus added"}
 
 
@@ -171,7 +171,7 @@ def update_location():
     bus = cur.fetchone()
     if not bus:
         cur.close()
-        conn.close()
+        release_db(conn)
         return {"error": "No bus assigned"}, 400
 
     bus_id = bus[0]
@@ -187,5 +187,5 @@ def update_location():
 
     conn.commit()
     cur.close()
-    conn.close()
+    release_db(conn)
     return {"message": "Location updated"}

@@ -1,5 +1,5 @@
 from flask import Blueprint
-from config import get_db
+from config import get_db, release_db
 
 passenger_bp = Blueprint('passenger', __name__)
 
@@ -22,7 +22,7 @@ def get_bus_location(bus_id):
     """, (bus_id,))
     row = cur.fetchone()
     cur.close()
-    conn.close()
+    release_db(conn)
 
     if row:
         return {
@@ -57,7 +57,7 @@ def all_buses():
     """)
     buses = cur.fetchall()
     cur.close()
-    conn.close()
+    release_db(conn)
 
     result = []
     for b in buses:
@@ -88,7 +88,7 @@ def bus_stops(bus_id):
     """, (bus_id,))
     row = cur.fetchone()
     cur.close()
-    conn.close()
+    release_db(conn)
 
     if row:
         return {
@@ -110,7 +110,7 @@ def active_buses():
     """)
     buses = cur.fetchall()
     cur.close()
-    conn.close()
+    release_db(conn)
     return {"buses": [
         {"bus_id": b[0], "bus_number": b[1], "latitude": b[2], "longitude": b[3]}
         for b in buses
