@@ -1,39 +1,73 @@
 import psycopg2
-from psycopg2 import pool
+from psycopg2 import pool, OperationalError
 from dotenv import load_dotenv
 import os
+import time
 
 load_dotenv()
 
 _pool = None
 
+def _build_pool():
+    database_url = os.getenv("DATABASE_URL")
+    if database_url:
+        return psycopg2.pool.ThreadedConnectionPool(
+            minconn=1,
+            maxconn=5,
+            dsn=database_url,
+            connect_timeout=15,
+            keepalives=1,
+            keepalives_idle=30,
+            keepalives_interval=10,
+            keepalives_count=3,
+        )
+    return psycopg2.pool.ThreadedConnectionPool(
+        minconn=1,
+        maxconn=5,
+        host=os.getenv("DB_HOST", "localhost"),
+        port=int(os.getenv("DB_PORT", 5432)),
+        database=os.getenv("DB_NAME", "where_is_my_bus"),
+        user=os.getenv("DB_USER", "postgres"),
+        password=os.getenv("DB_PASSWORD", ""),
+        sslmode=os.getenv("DB_SSLMODE", "require"),
+        connect_timeout=15,
+        keepalives=1,
+        keepalives_idle=30,
+        keepalives_interval=10,
+        keepalives_count=3,
+    )
+
 def get_pool():
     global _pool
     if _pool is None or _pool.closed:
-        database_url = os.getenv("DATABASE_URL")
-        if database_url:
-            _pool = psycopg2.pool.ThreadedConnectionPool(
-                minconn=1,
-                maxconn=5,
-                dsn=database_url,
-                connect_timeout=10,
-            )
-        else:
-            _pool = psycopg2.pool.ThreadedConnectionPool(
-                minconn=1,
-                maxconn=5,
-                host=os.getenv("DB_HOST", "localhost"),
-                port=int(os.getenv("DB_PORT", 5432)),
-                database=os.getenv("DB_NAME", "where_is_my_bus"),
-                user=os.getenv("DB_USER", "postgres"),
-                password=os.getenv("DB_PASSWORD", ""),
-                sslmode=os.getenv("DB_SSLMODE", "require"),
-                connect_timeout=10,
-            )
+        _pool = _build_pool()
     return _pool
 
 def get_db():
-    return get_pool().getconn()
+    retries = 3
+    for attempt in range(retries):
+        try:
+            conn = get_pool().getconn()
+            # Test if connection is alive
+            conn.cursor().execute("SELECT 1")
+            return conn
+        except OperationalError:
+            # Pool is stale — rebuild it and retry
+            global _pool
+            try:
+                _pool.closeall()
+            except Exception:
+                pass
+            _pool = None
+            if attempt < retries - 1:
+                time.sleep(1)
+    raise OperationalError("Could not connect to database after retries")
 
 def release_db(conn):
-    get_pool().putconn(conn)
+    try:
+        get_pool().putconn(conn)
+    except Exception:
+        try:
+            conn.close()
+        except Exception:
+            pass
