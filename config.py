@@ -44,16 +44,26 @@ def get_pool():
     return _pool
 
 def get_db():
+    global _pool
     retries = 3
     for attempt in range(retries):
         try:
             conn = get_pool().getconn()
-            # Test if connection is alive
-            conn.cursor().execute("SELECT 1")
+            # Check connection is not closed
+            if conn.closed:
+                raise OperationalError("Connection closed")
+            # Reset any broken transaction state
+            try:
+                conn.reset()
+            except Exception:
+                raise OperationalError("Connection reset failed")
+            # Verify connection is alive
+            cur = conn.cursor()
+            cur.execute("SELECT 1")
+            cur.close()
             return conn
-        except OperationalError:
-            # Pool is stale — rebuild it and retry
-            global _pool
+        except Exception:
+            # Rebuild the entire pool
             try:
                 _pool.closeall()
             except Exception:
@@ -65,6 +75,8 @@ def get_db():
 
 def release_db(conn):
     try:
+        if not conn.closed:
+            conn.rollback()  # clear any pending transaction
         get_pool().putconn(conn)
     except Exception:
         try:
