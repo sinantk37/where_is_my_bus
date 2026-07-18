@@ -50,7 +50,6 @@ def start_trip():
     conn = get_db()
     cur = conn.cursor()
 
-    # Record trip start in trip_log
     cur.execute("""
         INSERT INTO trip_log (bus_id, started_at)
         VALUES (%s, NOW())
@@ -72,7 +71,6 @@ def stop_trip():
     conn = get_db()
     cur = conn.cursor()
 
-    # Close the open trip log entry
     cur.execute("""
         UPDATE trip_log
         SET ended_at = NOW()
@@ -81,7 +79,6 @@ def stop_trip():
 
     cur.execute("UPDATE bus SET status='inactive' WHERE id=%s", (bus_id,))
 
-    # Clean up — keep only last 500 location records for this bus
     cur.execute("""
         DELETE FROM location
         WHERE bus_id = %s
@@ -123,14 +120,21 @@ def trip_history(driver_id):
     cur.close()
     release_db(conn)
 
+    def fmt(ts):
+        if ts is None:
+            return None
+        # isoformat gives e.g. "2026-03-11T18:30:00+05:30"
+        # Flutter DateTime.parse handles this correctly
+        return ts.isoformat()
+
     return {"trips": [
         {
             "trip_id": r[0],
             "bus_number": r[1],
             "route_source": r[2],
             "route_destination": r[3],
-            "started_at": str(r[4]) if r[4] else None,
-            "ended_at": str(r[5]) if r[5] else None,
+            "started_at": fmt(r[4]),
+            "ended_at": fmt(r[5]),
             "duration_minutes": round(float(r[6])) if r[6] else None,
             "ongoing": r[5] is None,
         }
